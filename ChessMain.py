@@ -1,208 +1,292 @@
-
-import pygame as p
+import tkinter as tk
+from tkinter import font, simpledialog
 from ChessEngine import GameState
 from ChessAI import choose
-import platform
+
+SIZE = 80
+
+SYMBOLS = dict(zip(
+    'KQRBNPkqrbnp',
+    '♔♕♖♗♘♙♚♛♜♝♞♟'
+))
 
 
-def main():
-    p.init()
+class ChessGUI:
+    def __init__(self, root):
+        self.root = root
+        root.title('Scratch Chess')
 
-    screen = p.display.set_mode((640, 690))
-    p.display.set_caption("Chess Game")
-    clock = p.time.Clock()
+        self.gs = GameState()
+        self.selected = None
+        self.ai = False
+        self.job = None
 
-    if platform.system() == "Darwin":
-        font = p.font.SysFont("Apple Symbols", 62)
-    else:
-        font = p.font.SysFont("Segoe UI Symbol", 62)
+        families = set(font.families(root))
 
-    small = p.font.SysFont("Arial", 20)
+        family = next(
+            (f for f in (
+                'Segoe UI Symbol',
+                'Apple Symbols',
+                'DejaVu Sans',
+                'Arial Unicode MS'
+            ) if f in families),
+            'TkDefaultFont'
+        )
 
-    symbols = dict(zip(
-        'KQRBNPkqrbnp',
-        '♔♕♖♗♘♙♚♛♜♝♞♟'
-    ))
+        self.piece_font = (family, -62)
 
-    gs = GameState()
-    selected = None
-    ai = False
-    pending = []
-    running = True
+        self.canvas = tk.Canvas(
+            root,
+            width=640,
+            height=640,
+            highlightthickness=0
+        )
 
-    while running:
-        moves = gs.get_valid_moves()
-        status = gs.status()
+        self.canvas.pack()
+        self.canvas.bind('<Button-1>', self.click)
 
-        for e in p.event.get():
+        self.status = tk.StringVar()
+        tk.Label(
+            root,
+            textvariable=self.status
+        ).pack(pady=4)
 
-            if e.type == p.QUIT:
-                running = False
+        controls = tk.Frame(root)
+        controls.pack(pady=4)
 
-            elif e.type == p.KEYDOWN:
+        self.ai_button = tk.Button(
+            controls,
+            text='AI OFF',
+            command=self.toggle_ai
+        )
 
-                if e.key == p.K_r:
-                    gs = GameState()
-                    selected = None
-                    pending = []
+        self.ai_button.pack(side='left')
 
-                elif e.key == p.K_z:
-                    gs.undo_move()
+        tk.Button(
+            controls,
+            text='Undo (Z)',
+            command=self.undo
+        ).pack(side='left')
 
-                    if ai and gs.turn == 'b':
-                        gs.undo_move()
+        tk.Button(
+            controls,
+            text='Reset (R)',
+            command=self.reset
+        ).pack(side='left')
 
-                    selected = None
-                    pending = []
+        for key, action in [
+            ('a', self.toggle_ai),
+            ('z', self.undo),
+            ('r', self.reset)
+        ]:
+            root.bind(
+                '<KeyPress-' + key + '>',
+                lambda event, fn=action: fn()
+            )
 
-                elif e.key == p.K_a:
-                    ai = not ai
-                    selected = None
-                    pending = []
+        self.refresh()
 
-                elif pending and e.unicode.lower() in ('q', 'r', 'b', 'n'):
-                    for m in pending:
-                        if m.promotion == e.unicode.lower():
-                            gs.make_move(m)
-                            break
+    def refresh(self):
+        self.moves = self.gs.get_valid_moves()
+        result = self.gs.status()
+        check = self.gs.in_check()
 
-                    pending = []
-                    selected = None
+        self.canvas.delete('all')
 
-            elif (
-                e.type == p.MOUSEBUTTONDOWN
-                and e.button == 1
-                and not status
-                and not pending
-                and not (ai and gs.turn == 'b')
-            ):
+        targets = {
+            m.end for m in self.moves
+            if m.start == self.selected
+        }
 
-                c = e.pos[0] // 80
-                r = e.pos[1] // 80
-
-                if r >= 8:
-                    continue
-
-                if gs.color(gs.board[r][c]) == gs.turn:
-                    selected = (r, c) if selected != (r, c) else None
-
-                elif selected:
-                    matches = [
-                        m for m in moves
-                        if m.start == selected and m.end == (r, c)
-                    ]
-
-                    if len(matches) > 1:
-                        pending = matches
-
-                    elif matches:
-                        gs.make_move(matches[0])
-                        selected = None
-
-                    else:
-                        selected = None
-
-        # AI move
-        if running and ai and gs.turn == 'b' and not gs.status():
-            m = choose(gs, 3, 1.5)
-
-            if m:
-                gs.make_move(m)
-
-        moves = gs.get_valid_moves()
-        status = gs.status()
-
-        # Draw chessboard
         for r in range(8):
             for c in range(8):
 
-                rect = p.Rect(c * 80, r * 80, 80, 80)
-                piece = gs.board[r][c]
+                x, y = c * SIZE, r * SIZE
+                piece = self.gs.board[r][c]
 
-                p.draw.rect(
-                    screen,
-                    p.Color(
-                        '#eeeed2' if (r + c) % 2 == 0
-                        else '#769656'
-                    ),
-                    rect
+                color = (
+                    '#eeeed2'
+                    if (r + c) % 2 == 0
+                    else '#769656'
                 )
 
-                if (
-                    piece == ('K' if gs.turn == 'w' else 'k')
-                    and gs.in_check()
+                if check and piece == (
+                    'K' if self.gs.turn == 'w' else 'k'
                 ):
-                    p.draw.rect(
-                        screen,
-                        p.Color('#e53935'),
-                        rect
+                    color = '#e53935'
+
+                self.canvas.create_rectangle(
+                    x, y,
+                    x + SIZE, y + SIZE,
+                    fill=color,
+                    outline=''
+                )
+
+                if self.selected == (r, c):
+                    self.canvas.create_rectangle(
+                        x + 2, y + 2,
+                        x + SIZE - 2,
+                        y + SIZE - 2,
+                        outline='yellow',
+                        width=4
                     )
 
-                if selected == (r, c):
-                    p.draw.rect(
-                        screen,
-                        p.Color('yellow'),
-                        rect,
-                        4
-                    )
-
-                if any(
-                    m.start == selected and m.end == (r, c)
-                    for m in moves
-                ):
-                    p.draw.circle(
-                        screen,
-                        p.Color('#a4c639'),
-                        rect.center,
-                        10
+                if (r, c) in targets:
+                    self.canvas.create_oval(
+                        x + 30, y + 30,
+                        x + 50, y + 50,
+                        fill='#a4c639',
+                        outline=''
                     )
 
                 if piece != '.':
-                    text = font.render(
-                        symbols[piece],
-                        True,
-                        p.Color('black')
+                    self.canvas.create_text(
+                        x + 40,
+                        y + 40,
+                        text=SYMBOLS[piece],
+                        font=self.piece_font,
+                        fill='black'
                     )
 
-                    screen.blit(
-                        text,
-                        text.get_rect(center=rect.center)
-                    )
-
-        # Bottom information panel
-        p.draw.rect(
-            screen,
-            p.Color('#222222'),
-            (0, 640, 640, 50)
+        turn = (
+            'White'
+            if self.gs.turn == 'w'
+            else 'Black'
         )
 
-        message = (
-            'Promote: Q / R / B / N'
-            if pending
-            else status or (
-                'White' if gs.turn == 'w' else 'Black'
-            ) + ' to move'
+        self.status.set(
+            result or (
+                turn + ' to move'
+                + (' — Check' if check else '')
+            )
         )
 
-        screen.blit(
-            small.render(message, True, p.Color('white')),
-            (8, 641)
+        if (
+            self.ai
+            and self.gs.turn == 'b'
+            and not result
+            and self.job is None
+        ):
+            self.job = self.root.after(
+                100, self.ai_move
+            )
+
+    def click(self, event):
+
+        if self.gs.status() or (
+            self.ai and self.gs.turn == 'b'
+        ):
+            return
+
+        r = event.y // SIZE
+        c = event.x // SIZE
+
+        if not (0 <= r < 8 and 0 <= c < 8):
+            return
+
+        if self.gs.color(
+            self.gs.board[r][c]
+        ) == self.gs.turn:
+
+            self.selected = (
+                None
+                if self.selected == (r, c)
+                else (r, c)
+            )
+
+        elif self.selected is not None:
+
+            matches = [
+                m for m in self.moves
+                if m.start == self.selected
+                and m.end == (r, c)
+            ]
+
+            if len(matches) > 1:
+
+                answer = simpledialog.askstring(
+                    'Promotion',
+                    'Choose Q, R, B or N:',
+                    parent=self.root
+                )
+
+                if answer is None:
+                    return
+
+                matches = [
+                    m for m in matches
+                    if m.promotion ==
+                    answer.strip().lower()
+                ]
+
+                if not matches:
+                    return
+
+            if matches:
+                self.gs.make_move(matches[0])
+
+            self.selected = None
+
+        self.refresh()
+
+    def cancel_ai(self):
+
+        if self.job is not None:
+            self.root.after_cancel(self.job)
+            self.job = None
+
+    def ai_move(self):
+
+        self.job = None
+
+        if (
+            self.ai
+            and self.gs.turn == 'b'
+            and not self.gs.status()
+        ):
+
+            move = choose(self.gs, 3, 1.5)
+
+            if move:
+                self.gs.make_move(move)
+
+        self.refresh()
+
+    def toggle_ai(self):
+
+        self.cancel_ai()
+        self.ai = not self.ai
+
+        self.ai_button.config(
+            text='AI ON' if self.ai else 'AI OFF'
         )
 
-        screen.blit(
-            small.render(
-                'A: AI ' + ('ON' if ai else 'OFF')
-                + '   Z: Undo   R: Reset',
-                True,
-                p.Color('white')
-            ),
-            (8, 665)
-        )
+        self.selected = None
+        self.refresh()
 
-        p.display.flip()
-        clock.tick(30)
+    def undo(self):
 
-    p.quit()
+        self.cancel_ai()
+        self.gs.undo_move()
+
+        if self.ai and self.gs.turn == 'b':
+            self.gs.undo_move()
+
+        self.selected = None
+        self.refresh()
+
+    def reset(self):
+
+        self.cancel_ai()
+        self.gs = GameState()
+        self.selected = None
+        self.refresh()
+
+
+def main():
+    root = tk.Tk()
+    ChessGUI(root)
+    root.mainloop()
 
 
 if __name__ == '__main__':
