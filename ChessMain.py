@@ -107,7 +107,7 @@ class ChessGUI:
                 color = (
                     '#eeeed2'
                     if (r + c) % 2 == 0
-                    else '#769656'
+                    else "#6893A0"
                 )
 
                 if check and piece == (
@@ -135,7 +135,7 @@ class ChessGUI:
                     self.canvas.create_oval(
                         x + 30, y + 30,
                         x + 50, y + 50,
-                        fill='#a4c639',
+                        fill="#303c5b",
                         outline=''
                     )
 
