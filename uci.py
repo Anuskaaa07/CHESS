@@ -11,7 +11,7 @@ def main():
         t=line.split()
         if not t: continue
         try:
-            if t[0]=='uci': output('id name ScratchChess\nid author Student\nuciok')
+            if t[0]=='uci': output('id name Chess\nid author AT\nuciok')
             elif t[0]=='isready': output('readyok')
             elif t[0]=='ucinewgame': finish(); gs=GameState()
             elif t[0]=='position':
