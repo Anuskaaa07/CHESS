@@ -14,7 +14,7 @@ SYMBOLS = dict(zip(
 class ChessGUI:
     def __init__(self, root):
         self.root = root
-        root.title('Scratch Chess')
+        root.title('Chess')
 
         self.gs = GameState()
         self.selected = None
